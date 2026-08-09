@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Krrish — Hero</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<style>
+  :root{
+    --bg:#0B0D10; --panel:#12151A; --ink:#F5F3EC; --ink-dim:#9AA3AF;
+    --orange:#FF6A1A; --teal:#2FE6B4; --line:rgba(245,243,236,.14);
+    --display:'Space Grotesk',sans-serif; --body:'Inter',sans-serif; --mono:'IBM Plex Mono',monospace;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ height:100%; background:var(--bg); overflow:hidden; }
+  body{ font-family:var(--body); color:var(--ink); }
+  a{ color:inherit; text-decoration:none; }
+  ul,li{ list-style:none; }
+
+  .hero{ position:relative; width:100%; height:100vh; overflow:hidden; }
+
+  /* ---- top nav ---- */
+  .nav{ position:absolute; top:2rem; z-index:20; }
+  .nav--left{ left:2rem; }
+  .nav--right{ right:2rem; }
+  .nav ul{ display:flex; align-items:center; gap:2rem; height:1rem; }
+  .nav a{ position:relative; font-family:var(--mono); font-size:12px; letter-spacing:.05em; color:var(--ink-dim); transition:color .3s; }
+  .nav a span{ position:relative; }
+  .nav a span::before{
+    content:''; position:absolute; left:0; bottom:-8px; width:100%; height:1px;
+    background:var(--orange); transform:scaleX(0); transform-origin:right; transition:transform .5s ease;
+  }
+  .nav a:hover, .nav a.is-active{ color:var(--ink); }
+  .nav a:hover span::before, .nav a.is-active span::before{ transform:scaleX(1); transform-origin:left; }
+
+  .brand{
+    position:absolute; top:2rem; left:50%; transform:translateX(-50%); z-index:20;
+    display:flex; align-items:center; gap:8px; font-family:var(--display); font-weight:700; font-size:15px; letter-spacing:.02em;
+  }
+  .brand .node{ width:7px; height:7px; border-radius:50%; background:var(--orange); box-shadow:0 0 10px var(--orange); }
+
+  /* ---- webgl canvas layer ---- */
+  .gl-layer{ position:absolute; inset:0; z-index:1; }
+  .gl-layer canvas{ display:block; width:100%; height:100%; }
+
+  /* ---- slide content (foreground) ---- */
+  .slide{ position:absolute; inset:0; z-index:10; visibility:hidden; }
+  .slide.is-active{ visibility:visible; }
+  .slide__content{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:1.5rem;
+  }
+  .slide__img{
+    position:relative; width:min(22vw,320px); height:64vh; min-width:190px; border-radius:2px; overflow:hidden;
+    transform-origin:top;
+  }
+  .slide__img:first-child{ top:-1.5rem; }
+  .slide__img:last-child{ bottom:-1.5rem; }
+  .slide__img i{ position:absolute; inset:0; display:block; }
+
+  .slide__text{
+    position:absolute; bottom:calc(2rem + 3vw); left:calc(2rem + 3vw); z-index:15;
+    max-width:60vw;
+  }
+  .slide__text-line{ overflow:hidden; }
+  .slide__text-line div{
+    font-family:var(--display); font-weight:600; text-transform:uppercase; line-height:1.05;
+    font-size:calc(1.2rem + 3.2vw); color:var(--ink);
+  }
+  .slide__text-line div .accent{ color:var(--orange); }
+
+  .slide__tag{
+    position:absolute; left:calc(2rem + 3vw); top:calc(2rem + 3vw); z-index:15;
+    font-family:var(--mono); font-size:12px; color:var(--teal); letter-spacing:.1em;
+  }
+
+  /* ---- slider nav (bullets) ---- */
+  .slider__nav{ position:absolute; top:50%; right:2rem; transform:translateY(-50%); z-index:20; cursor:pointer; }
+  .slider-bullet{ display:flex; align-items:center; padding:.7rem 0; gap:1rem; justify-content:flex-end; }
+  .slider-bullet__text{ font-family:var(--mono); font-size:11px; color:var(--ink); opacity:.3; transition:opacity .4s; }
+  .slider-bullet__line{ background:var(--orange); height:1px; width:1rem; transform:scaleX(0); transform-origin:left; }
+  .slider-bullet.is-active .slider-bullet__text{ opacity:1; }
+  .slider-bullet.is-active .slider-bullet__line{ transform:scaleX(1); }
+
+  /* ---- scroll hint ---- */
+  .scroll{
+    position:absolute; bottom:2rem; left:50%; transform:translateX(-50%); z-index:20;
+    font-family:var(--mono); font-size:11px; color:var(--ink-dim); letter-spacing:.08em;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+  }
+  .scroll i{ width:1px; height:22px; background:linear-gradient(var(--orange),transparent); }
+
+  /* ---- vertical tag bottom right ---- */
+  .vert-text{
+    position:absolute; bottom:2rem; right:2rem; width:15rem; display:flex; align-items:center; z-index:20;
+  }
+  .vert-text span{
+    display:block; color:var(--ink-dim); text-transform:uppercase; line-height:1.2;
+    transform:rotate(-90deg) translateY(15rem); transform-origin:bottom left;
+    font-family:var(--mono); font-size:11px; letter-spacing:.08em;
+  }
+  .vert-text span b{ color:var(--orange); font-weight:500; }
+
+  @media(max-width:760px){
+    .nav--left ul, .nav--right ul{ gap:1.1rem; }
+    .slide__img{ display:none; }
+    .slide__img:first-child{ display:block; width:60vw; height:50vh; }
+    .vert-text, .slider__nav{ display:none; }
+    .slide__text{ left:1.4rem; bottom:6rem; max-width:90vw; }
+    .slide__text-line div{ font-size:calc(1.6rem + 4vw); }
+  }
+</style>
+</head>
+<body>
+
+<section class="hero js-hero">
+
+  <div class="brand"><span class="node"></span>KRRISH</div>
+
+  <nav class="nav nav--left">
+    <ul>
+      <li><a href="#work"><span>Work</span></a></li>
+      <li><a href="#about" class="is-active"><span>About</span></a></li>
+      <li><a href="#contact"><span>Contact</span></a></li>
+    </ul>
+  </nav>
+
+  <nav class="nav nav--right">
+    <ul>
+      <li><a href="mailto:you@example.com"><span>Say hi</span></a></li>
+      <li><a href="#"><span>Resume</span></a></li>
+    </ul>
+  </nav>
+
+  <div class="gl-layer js-gl"></div>
+
+  <div class="slide js-slide is-active" data-tag="01 · BRAND">
+    <div class="slide__tag">01 · BRAND SYSTEMS</div>
+    <div class="slide__content">
+      <figure class="slide__img js-slide__img"><i style="background:linear-gradient(160deg,#1a1d23,#0B0D10)"></i></figure>
+      <figure class="slide__img js-slide__img"><i style="background:linear-gradient(200deg,#171b21,#0B0D10)"></i></figure>
+    </div>
+    <div class="slide__text">
+      <div class="slider__text-line js-line"><div>Ordinary is</div></div>
+      <div class="slider__text-line js-line"><div>the <span class="accent">default</span>.</div></div>
+      <div class="slider__text-line js-line"><div>I build for the</div></div>
+      <div class="slider__text-line js-line"><div>exception.</div></div>
+    </div>
+  </div>
+
+  <div class="slide js-slide" data-tag="02 · WEB">
+    <div class="slide__tag">02 · WEBSITE &amp; PRODUCT</div>
+    <div class="slide__content">
+      <figure class="slide__img js-slide__img"><i style="background:linear-gradient(160deg,#1c1f26,#0B0D10)"></i></figure>
+      <figure class="slide__img js-slide__img"><i style="background:linear-gradient(200deg,#191d24,#0B0D10)"></i></figure>
+    </div>
+  </div>
+
+  <div class="slide js-slide" data-tag="03 · GROWTH">
+    <div class="slide__tag">03 · GROWTH SYSTEMS</div>
+    <div class="slide__content">
+      <figure class="slide__img js-slide__img"><i style="background:linear-gradient(160deg,#1a1f22,#0B0D10)"></i></figure>
+      <figure class="slide__img js-slide__img"><i style="background:linear-gradient(200deg,#171c1e,#0B0D10)"></i></figure>
+    </div>
+  </div>
+
+  <nav class="slider__nav js-bullets">
+    <div class="slider-bullet is-active" data-index="0"><span class="slider-bullet__text">01</span><span class="slider-bullet__line"></span></div>
+    <div class="slider-bullet" data-index="1"><span class="slider-bullet__text">02</span><span class="slider-bullet__line"></span></div>
+    <div class="slider-bullet" data-index="2"><span class="slider-bullet__text">03</span><span class="slider-bullet__line"></span></div>
+  </nav>
+
+  <div class="scroll js-scroll"><i></i>SCROLL</div>
+
+  <div class="vert-text">
+    <span>Krrish <b>×</b><br>Digital Your Life</span>
+  </div>
+
+</section>
+
+<script>
+/* ===================================================================
+   Generated visuals — everything below is drawn on <canvas>, nothing
+   is pulled from an external image host. Swap makeBgTexture() output
+   for real project photography whenever you have it.
+=================================================================== */
+function makeBgTexture(seed){
+  const w = 900, h = 700;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0,0,w,h);
+  grad.addColorStop(0, '#0e1116');
+  grad.addColorStop(1, '#0B0D10');
+  ctx.fillStyle = grad; ctx.fillRect(0,0,w,h);
+
+  // soft accent glow
+  const glow = ctx.createRadialGradient(w*0.3+seed*120, h*0.35, 10, w*0.3+seed*120, h*0.35, 420);
+  glow.addColorStop(0, seed % 2 === 0 ? 'rgba(255,106,26,0.16)' : 'rgba(47,230,180,0.14)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0,0,w,h);
+
+  // circuit-trace lines
+  ctx.strokeStyle = 'rgba(245,243,236,0.09)';
+  ctx.lineWidth = 1;
+  let rng = seed * 999 + 13;
+  function rand(){ rng = (rng * 9301 + 49297) % 233280; return rng / 233280; }
+  for(let i=0;i<26;i++){
+    let x = rand()*w, y = rand()*h;
+    ctx.beginPath(); ctx.moveTo(x,y);
+    for(let s=0;s<3;s++){
+      if(rand() > 0.5){ x += (rand()-0.5)*160; } else { y += (rand()-0.5)*160; }
+      ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    if(rand() > 0.6){
+      ctx.beginPath(); ctx.arc(x,y,2.5,0,Math.PI*2);
+      ctx.fillStyle = 'rgba(255,106,26,0.35)'; ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeDispTexture(){
+  const w = 512, h = 512;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#7f7f7f'; ctx.fillRect(0,0,w,h);
+  let rng = 42;
+  function rand(){ rng = (rng * 9301 + 49297) % 233280; return rng / 233280; }
+  for(let i=0;i<60;i++){
+    const x = rand()*w, y = rand()*h, r = 20 + rand()*90;
+    const g = ctx.createRadialGradient(x,y,0,x,y,r);
+    const v = Math.floor(rand()*255);
+    g.addColorStop(0, `rgba(${v},${v},${v},0.5)`);
+    g.addColorStop(1, 'rgba(127,127,127,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/* ===================================================================
+   Slider — WebGL crossfade/distortion background + DOM foreground
+=================================================================== */
+class HeroSlider {
+  constructor(){
+    this.hero = document.querySelector('.js-hero');
+    this.glHost = document.querySelector('.js-gl');
+    this.slides = [...document.querySelectorAll('.js-slide')];
+    this.bullets = [...document.querySelectorAll('.slider-bullet')];
+    this.total = this.slides.length;
+    this.current = 0;
+    this.animating = false;
+
+    this.vert = `
+      varying vec2 vUv;
+      void main(){
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+      }
+    `;
+    this.frag = `
+      varying vec2 vUv;
+      uniform sampler2D texture1;
+      uniform sampler2D texture2;
+      uniform sampler2D dispTex;
+      uniform float dispFactor;
+      uniform float effectFactor;
+      void main(){
+        vec4 disp = texture2D(dispTex, vUv);
+        vec2 dispVec = vec2(disp.r, disp.g) - 0.5;
+        vec2 pos1 = vUv + dispVec * effectFactor * dispFactor;
+        vec2 pos2 = vUv - dispVec * effectFactor * (1.0 - dispFactor);
+        vec4 c1 = texture2D(texture1, pos1);
+        vec4 c2 = texture2D(texture2, pos2);
+        gl_FragColor = mix(c1, c2, dispFactor);
+      }
+    `;
+
+    this.init();
+    this.bind();
+  }
+
+  init(){
+    const w = this.hero.offsetWidth, h = this.hero.offsetHeight;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.OrthographicCamera(w/-2, w/2, h/2, h/-2, 1, 1000);
+    this.camera.position.z = 1;
+
+    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(w, h);
+    this.glHost.appendChild(this.renderer.domElement);
+
+    this.textures = this.slides.map((_, i) => makeBgTexture(i));
+    this.dispTex = makeDispTexture();
+
+    this.uniforms = {
+      texture1: { value: this.textures[0] },
+      texture2: { value: this.textures[1 % this.total] },
+      dispTex: { value: this.dispTex },
+      dispFactor: { value: 0 },
+      effectFactor: { value: 0.6 }
+    };
+
+    this.material = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: this.vert,
+      fragmentShader: this.frag,
+      transparent: true
+    });
+
+    const geo = new THREE.PlaneBufferGeometry(w, h, 1);
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.scene.add(this.mesh);
+
+    this.render();
+  }
+
+  render(){ this.renderer.render(this.scene, this.camera); }
+
+  goTo(nextIndex){
+    if(this.animating || nextIndex === this.current) return;
+    this.animating = true;
+
+    const prevIndex = this.current;
+    const prevSlide = this.slides[prevIndex];
+    const nextSlide = this.slides[nextIndex];
+
+    this.uniforms.texture1.value = this.textures[prevIndex];
+    this.uniforms.texture2.value = this.textures[nextIndex];
+    this.uniforms.dispFactor.value = 0;
+
+    gsap.to(this.uniforms.dispFactor, {
+      value: 1, duration: 1.6, ease: 'power2.inOut',
+      onUpdate: () => this.render(),
+      onComplete: () => {
+        this.uniforms.dispFactor.value = 0;
+        this.render();
+        this.animating = false;
+      }
+    });
+
+    // bullets
+    this.bullets.forEach(b => b.classList.remove('is-active'));
+    this.bullets[nextIndex].classList.add('is-active');
+
+    // DOM foreground crossfade
+    const prevImgs = prevSlide.querySelectorAll('.js-slide__img');
+    const nextImgs = nextSlide.querySelectorAll('.js-slide__img');
+    const prevLines = prevSlide.querySelectorAll('.js-line div');
+    const nextLines = nextSlide.querySelectorAll('.js-line div');
+
+    nextSlide.classList.add('is-active');
+    gsap.set(nextSlide, { autoAlpha: 1 });
+
+    gsap.timeline({
+      onComplete: () => { prevSlide.classList.remove('is-active'); }
+    })
+    .fromTo(prevImgs, { yPercent:0 }, { yPercent:-30, autoAlpha:0, duration:0.9, ease:'power3.inOut', stagger:0.06 }, 0)
+    .fromTo(nextImgs, { yPercent:30, autoAlpha:0 }, { yPercent:0, autoAlpha:1, duration:0.9, ease:'power3.out', stagger:0.06 }, 0.15)
+    .to(prevLines, { yPercent:-100, duration:0.9, ease:'power3.inOut' }, 0)
+    .fromTo(nextLines, { yPercent:100 }, { yPercent:0, duration:0.9, ease:'power3.out' }, 0.2);
+
+    this.current = nextIndex;
+  }
+
+  next(){ this.goTo((this.current + 1) % this.total); }
+
+  bind(){
+    let locked = false;
+    window.addEventListener('wheel', (e) => {
+      if(locked) return;
+      locked = true;
+      if(e.deltaY > 0) this.next(); else this.goTo((this.current - 1 + this.total) % this.total);
+      gsap.to('.js-scroll', { autoAlpha:0, yPercent:100, duration:0.6 });
+      setTimeout(() => locked = false, 1700);
+    }, { passive:true });
+
+    this.bullets.forEach(b => {
+      b.addEventListener('click', () => this.goTo(parseInt(b.dataset.index)));
+    });
+
+    window.addEventListener('resize', () => {
+      const w = this.hero.offsetWidth, h = this.hero.offsetHeight;
+      this.renderer.setSize(w,h);
+      this.camera.left = w/-2; this.camera.right = w/2;
+      this.camera.top = h/2; this.camera.bottom = h/-2;
+      this.camera.updateProjectionMatrix();
+      this.mesh.geometry.dispose();
+      this.mesh.geometry = new THREE.PlaneBufferGeometry(w,h,1);
+      this.render();
+    });
+  }
+}
+
+new HeroSlider();
+</script>
+</body>
+</html>
